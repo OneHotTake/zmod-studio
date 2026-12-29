@@ -1,0 +1,8 @@
+driver = "zmod"
+model = "ad5x"
+inputs = 4
+url = "http://printer.local:7125"
+# key_env = "MOONRAKER_API_KEY"
+preset = "My AD5X Z-Mod"
+port = 8180
+allow_upload = false

@@ -1,0 +1,3 @@
+#!/bin/bash
+set -eu
+cmake -S studio -B native -G Ninja -DBBL_RELEASE_TO_PUBLIC=1 -DBBL_INTERNAL_TESTING=0 -DCMAKE_PREFIX_PATH="$PWD/build/arm64/BambuStudio_deps/usr/local" -DCMAKE_INSTALL_PREFIX="$PWD/package" -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE="-O1 -DNDEBUG" -DCMAKE_C_FLAGS_RELEASE="-O1 -DNDEBUG" -DCMAKE_MACOSX_RPATH=ON -DCMAKE_INSTALL_RPATH="$PWD/build/arm64/BambuStudio_deps/usr/local" -DCMAKE_MACOSX_BUNDLE=ON -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 > configure.log 2>&1 || { tail -20 configure.log; exit 1; }

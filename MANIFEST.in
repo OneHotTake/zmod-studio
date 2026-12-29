@@ -1,0 +1,6 @@
+include DRIVERS.md
+recursive-include examples *.toml
+recursive-include tests *.py
+recursive-include integrations *.py *.patch *.md
+recursive-include integrations/k2 *.js *.html *.json *.toml
+recursive-include scripts *.sh

@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "zmod-studio"
+version = "0.1.0a1"
+description = "An independent local print host for Bambu Studio and Z-Mod"
+requires-python = ">=3.11"
+license = "AGPL-3.0-only"
+readme = "README.md"
+dependencies = ["Flask>=3.1.2,<4", "httpx>=0.28,<1", "waitress>=3.0.2,<4"]
+
+[project.scripts]
+zmod-studio = "zmod_studio.__main__:main"
+
+[tool.setuptools]
+packages = ["zmod_studio", "zmod_studio.static", "zmod_studio.templates"]
+
+[tool.setuptools.package-data]
+zmod_studio = ["static/*", "templates/*"]
+
+[project.optional-dependencies]
+k2 = ["websocket-client>=1.8,<2", "python-multipart>=0.0.22,<1"]

@@ -1,0 +1,5 @@
+driver = "demo"
+model = "c5-pro"
+preset = "FlashForge Creator 5"
+port = 8180
+allow_upload = false

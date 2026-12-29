@@ -1,0 +1,14 @@
+# Copy to local.toml and enter the printer's private LAN IPv4 address.
+address = "192.0.2.10"
+preset = "Creality K2 Plus 0.4 nozzle @Studio"
+port = 18184
+boxes = 2
+allow_upload = false
+# key_env = "K2_MOONRAKER_KEY"
+
+# Each product name must match the name on the printer exactly.
+[profiles.PLA]
+"Panchroma PLA Matte" = "Panchroma PLA Matte @K2Plus"
+
+[profiles.PETG]
+"eSUN PETG+HS" = "eSUN PETG+HS @K2Plus"

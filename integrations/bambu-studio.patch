@@ -1,0 +1,177 @@
+diff --git a/src/slic3r/GUI/GUI_App.cpp b/src/slic3r/GUI/GUI_App.cpp
+index 61f3f82..92add44 100644
+--- a/src/slic3r/GUI/GUI_App.cpp
++++ b/src/slic3r/GUI/GUI_App.cpp
+@@ -2768,7 +2768,7 @@ bool GUI_App::confirm_mesh_paint_warning()
+ void GUI_App::init_app_config()
+ {
+ 	// Profiles for the alpha are stored into the PrusaSlicer-alpha directory to not mix with the current release.
+-    SetAppName(SLIC3R_APP_KEY);
++    SetAppName(SLIC3R_APP_KEY "-ZMod");
+ //	SetAppName(SLIC3R_APP_KEY "-alpha");
+ //  SetAppName(SLIC3R_APP_KEY "-beta");
+ //	SetAppDisplayName(SLIC3R_APP_NAME);
+diff --git a/src/slic3r/GUI/Plater.cpp b/src/slic3r/GUI/Plater.cpp
+index 3e15b12..ba53bb0 100644
+--- a/src/slic3r/GUI/Plater.cpp
++++ b/src/slic3r/GUI/Plater.cpp
+@@ -6123,6 +6123,20 @@ void Sidebar::set_bed_by_curr_bed_type(AppConfig *config) {
+     }
+ }
+ 
++// Only opt in a local printer explicitly marked by the bridge installer.
++// A downloaded project cannot redirect sync to an arbitrary network host.
++static std::string zmod_sync_url(const PresetBundle &bundle)
++{
++    const auto &machine = bundle.printers.get_selected_preset();
++    const auto &cfg = machine.config;
++    if (!cfg.has("printer_notes") || cfg.opt_string("printer_notes").find("Z-Mod Studio v1") != 0 ||
++        !cfg.has("print_host") || !cfg.has("printhost_apikey") || cfg.opt_string("printhost_apikey").empty())
++        return {};
++    const auto host = cfg.opt_string("print_host");
++    static const std::regex local_host(R"(^http://127\.0\.0\.1:[1-9][0-9]{3,4}$)");
++    return std::regex_match(host, local_host) ? host + "/zmod/v1/filaments" : "";
++}
++
+ void Sidebar::update_all_preset_comboboxes()
+ {
+     PresetBundle &preset_bundle = *wxGetApp().preset_bundle;
+@@ -6138,6 +6152,7 @@ void Sidebar::update_all_preset_comboboxes()
+         p->btn_connect_printer->Hide();
+         //only show sync-ams button for BBL printer
+         p->m_bpButton_ams_filament->Show();
++        p->m_bpButton_ams_filament->SetToolTip(_L("Synchronize filament list from AMS"));
+         //update print button default value for bbl or third-party printer
+         p_mainframe->set_print_button_to_default(MainFrame::PrintSelectType::ePrintPlate);
+         AppConfig* config = wxGetApp().app_config;
+@@ -6179,7 +6194,8 @@ void Sidebar::update_all_preset_comboboxes()
+         p->combo_printer_bed->Enable();
+     } else {
+         p->btn_connect_printer->Show();
+-        p->m_bpButton_ams_filament->Hide();
++        p->m_bpButton_ams_filament->Show(!zmod_sync_url(preset_bundle).empty());
++        p->m_bpButton_ams_filament->SetToolTip("Sync filaments from Z-Mod");
+         reset_bed_type_combox_choices();
+         p_mainframe->set_print_button_to_default(MainFrame::PrintSelectType::eSendGcode);
+         auto cfg = preset_bundle.printers.get_edited_preset().config;
+@@ -7748,6 +7764,102 @@ SyncResult Sidebar::run_sync_dialog(bool deferrable)
+ 
+ void Sidebar::sync_ams_list(bool is_from_big_sync_btn)
+ {
++    auto &bundle = *wxGetApp().preset_bundle;
++    const auto sync_url = zmod_sync_url(bundle);
++    if (!sync_url.empty()) {
++        const auto &machine = bundle.printers.get_selected_preset();
++        const auto fail = [&](const wxString &message) {
++            wxMessageBox(message, "Sync filaments", wxOK | wxICON_WARNING, this);
++        };
++        std::string response;
++        {
++            wxBusyCursor cursor;
++            Http::get(sync_url).timeout_connect(2).timeout_max(6).size_limit(32768)
++                .header("X-Api-Key", machine.config.opt_string("printhost_apikey"))
++                .on_complete([&response](std::string body, unsigned status) {
++                    if (status == 200) response = std::move(body);
++                }).perform_sync();
++        }
++        if (response.empty())
++            return fail("No usable inventory. Check the local Z-Mod bridge and the loaded material presets in Device.");
++        struct Entry { size_t index; std::string preset; std::string color; };
++        std::vector<Entry> entries;
++        const size_t original_count = bundle.filament_presets.size();
++        size_t count = original_count;
++        std::string message;
++        std::string process;
++        try {
++            const auto data = nlohmann::json::parse(response);
++            const auto &slots = data.at("slots");
++            if (data.at("version") != 1 || data.at("machine") != machine.name ||
++                !slots.is_array() || slots.empty() || slots.size() > 16)
++                return fail("The bridge inventory does not match this printer.");
++            if (original_count > slots.size())
++                return fail("This project has more filaments than the printer has slots. Reassign the extra colors and remove unused filaments first.");
++            for (size_t i=0; i<original_count; ++i)
++                if (bundle.is_mixed_filament(i))
++                    return fail("Resolve mixed filaments before synchronizing this printer.");
++            for (size_t i=0; i<slots.size(); ++i) {
++                const auto &s = slots.at(i);
++                if (s.at("number") != i+1) return fail("The printer returned inconsistent slot numbers.");
++                message += std::to_string(i+1) + "   ";
++                if (!s.at("loaded").get<bool>()) {
++                    message += "Empty or unknown. Do not assign parts here.\n";
++                    continue;
++                }
++                const auto name = s.at("preset").get<std::string>();
++                const auto color = s.at("color").get<std::string>();
++                const auto material = s.at("material").get<std::string>();
++                const auto *preset = bundle.filaments.find_preset(name, false);
++                if (!preset || !preset->is_compatible || !preset->config.has("filament_type") ||
++                    preset->config.opt_string("filament_type", 0u) != material ||
++                    !std::regex_match(color, std::regex("#[0-9A-Fa-f]{6}")))
++                    return fail("A loaded material has no matching local filament preset. Check Device.");
++                entries.push_back({i, name, color});
++                count = std::max(count, i+1);
++                message += name + "    " + color + "\n";
++            }
++            if (entries.empty()) return fail("No loaded filaments were confirmed.");
++            const auto &selected = bundle.prints.get_selected_preset();
++            if (selected.is_default || !selected.is_compatible) {
++                process = machine.config.opt_string("default_print_profile");
++                const auto *standard = bundle.prints.find_preset(process, false);
++                if (!standard || !standard->is_compatible) return fail("Choose a compatible process first.");
++                message += "\nProcess   " + process + "\n";
++            }
++        } catch (const std::exception &) {
++            return fail("Invalid response from the Z-Mod bridge. No filament settings changed.");
++        }
++        message += "\nApply the loaded materials and colors by slot number?\nPart assignments stay in place. Check the chosen head before slicing.";
++        if (wxMessageBox(from_u8(message), "Sync filaments", wxOK | wxCANCEL | wxICON_INFORMATION, this) != wxOK)
++            return;
++        if (!process.empty() && !wxGetApp().get_tab(Preset::TYPE_PRINT)->select_preset(process)) return;
++        if (!wxGetApp().get_tab(Preset::TYPE_FILAMENT)->select_preset(entries.front().preset)) return;
++        bundle.set_num_filaments(static_cast<unsigned>(count));
++        auto &cfg = bundle.project_config;
++        auto &colors = cfg.option<ConfigOptionStrings>("filament_colour")->values;
++        auto &multi = cfg.option<ConfigOptionStrings>("filament_multi_colour")->values;
++        auto &types = cfg.option<ConfigOptionStrings>("filament_colour_type")->values;
++        for (const auto &slot : entries) {
++            bundle.set_filament_preset(slot.index, slot.preset);
++            colors[slot.index] = multi[slot.index] = slot.color;
++            types[slot.index] = "0";
++            bundle.ams_multi_color_filment[slot.index].clear();
++        }
++        bundle.update_compatible(PresetSelectCompatibleType::Never);
++        p->plater->on_filament_count_change(static_cast<int>(count));
++        for (auto *combo : p->combos_filament) combo->update();
++        p->m_filament_area_wrapper->Show();
++        recalc_filament_scroll_sizes();
++        dynamic_filament_list.update();
++        bundle.export_selections(*wxGetApp().app_config);
++        p->plater->on_config_change(bundle.full_config());
++        p->plater->get_partplate_list().reset_thumbnail_assembly_view_data();
++        p->plater->get_view3D_canvas3D()->reload_scene(true);
++        p->plater->update();
++        Layout();
++        return;
++    }
+     wxBusyCursor cursor;
+     // Force load ams list
+     auto obj = wxGetApp().getDeviceManager()->get_selected_machine();
+@@ -29501,6 +29613,17 @@ void Plater::send_gcode_legacy(int plate_idx, Export3mfProgressFn proFn)
+         upload_job.printhost->get_groups(groups);
+     }
+ 
++    // The Z-Mod host stages locally. Device shows the review and requires a separate start.
++    if (!zmod_sync_url(*wxGetApp().preset_bundle).empty() &&
++        physical_printer_config->opt_string("print_host") ==
++            wxGetApp().preset_bundle->printers.get_selected_preset().config.opt_string("print_host")) {
++        upload_job.upload_data.upload_path = default_output_file.filename();
++        upload_job.upload_data.post_action = PrintHostPostUploadAction::StartPrint;
++        p->export_gcode(fs::path(), false, std::move(upload_job));
++        p->main_frame->request_select_tab(MainFrame::TabPosition::tpMonitor);
++        return;
++    }
++
+     PrintHostSendDialog dlg(default_output_file, upload_job.printhost->get_post_upload_actions(), groups);
+     if (dlg.ShowModal() == wxID_OK) {
+         upload_job.upload_data.upload_path = dlg.filename();

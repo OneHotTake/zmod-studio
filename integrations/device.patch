@@ -1,0 +1,89 @@
+diff --git a/ui/device.html b/ui/device.html
+index a5dc8ac..b084f19 100644
+--- a/ui/device.html
++++ b/ui/device.html
+@@ -191,7 +191,7 @@ input[type=number],select{font:inherit;color:var(--text);background:var(--card2)
+     <div><b id="pname">FlashForge Creator 5</b><span class="pill" id="pill"><i></i><span>Connecting…</span></span></div>
+   </div>
+   <div class="sp"></div>
+-  <nav class="tabs"><a class="on" href="/">Device</a><a href="/settings">Settings</a></nav>
++  <nav class="tabs"><a class="on" href="/">Device</a><a href="#ams">Z-Mod · Filaments</a></nav>
+ </div>
+ 
+ <div class="banner" id="banner" onclick="openSend()">
+@@ -309,7 +309,7 @@ function toast(msg, err){
+ async function act(name, args, btn){
+   if (btn) btn.classList.add('busy');
+   try {
+-    const r = await fetch('/action/' + name, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(args || {})});
++    const r = await fetch('/action/' + name, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-ZMod-Device': '1'}, body: JSON.stringify(args || {})});
+     const j = await r.json();
+     if (j.ok) toast(j.message || 'Done'); else toast(j.error || 'That didn\'t work', true);
+     return j.ok;
+@@ -549,20 +549,20 @@ function renderSend(){
+     const chosen = pick[f.tool] || f.slot;
+     const sl = slots.find(x => x.slot === chosen) || {};
+     let msg;
+-    if (!sl.loaded) msg = '<div class="warn">⚠️ Head ' + chosen + ' has no filament — load slot ' + chosen + ' or pick another head.</div>';
+-    else if (!sameMat(f.type, sl.material)) msg = '<div class="warn">⚠️ The model wants ' + esc(f.type) + ' but head ' + chosen + ' has ' + esc(sl.material) + '.</div>';
++    if (!sl.loaded) msg = '<div class="warn">⚠️ Head ' + chosen + ' has no filament — load slot ' + chosen + ' or reassign the part in Prepare.</div>';
++    else if (!sameMat(f.type, sl.material)) msg = '<div class="warn">⚠️ The slice needs ' + esc(f.type) + ' but head ' + chosen + ' has ' + esc(sl.material) + '.</div>';
+     else if (cdist(f.colour, sl.colour) > 90) msg = '<div class="warn">🎨 Different colour — this part will print in ' + esc(colourName(sl.colour)) + '.</div>';
+     else msg = '<div class="okmsg">✓ Good match</div>';
+     return '<div class="frow" onmouseenter="pvHi=' + f.tool + ';drawPreview()" onmouseleave="pvHi=null;drawPreview()"><div class="fil"><div class="big" style="background:' + esc(f.colour) + ';color:' + (light(f.colour) ? '#000' : '#fff') + '">' + (f.tool + 1) + '</div>' +
+       '<div><b>' + esc(f.type) + '</b><div class="muted" style="font-size:12px">Filament ' + (f.tool + 1) + (f.grams ? ' · ' + f.grams + ' g' : '') + '</div></div></div>' +
+       '<div style="text-align:center;color:var(--muted)">→</div>' +
+       '<div><div class="pick">' + [1,2,3,4].map(n => { const s2 = slots.find(x => x.slot === n) || {};
+-        return '<button class="' + (n === chosen ? 'on' : '') + '" onclick="pick[' + f.tool + ']=' + n + ';renderSend()"' + (s2.loaded ? '' : ' disabled') + ' title="' + esc('Head ' + n + ' / slot ' + n + ': ' + (s2.loaded ? s2.material + ' · ' + colourName(s2.colour) : 'empty')) + '">' +
++        return '<button class="' + (n === chosen ? 'on' : '') + '" onclick="pick[' + f.tool + ']=' + n + ';renderSend()"' + (s2.loaded && n === f.tool + 1 ? '' : ' disabled') + ' title="' + esc('Head ' + n + ' / slot ' + n + ': ' + (s2.loaded ? s2.material + ' · ' + colourName(s2.colour) : 'empty')) + '">' +
+           '<span class="sw" style="background:' + (s2.loaded ? esc(s2.colour) : 'transparent') + (s2.loaded ? '' : ';border-style:dashed') + '"></span>Head ' + n + '</button>'; }).join('') +
+       '</div>' + msg + '</div></div>';
+   }).join('');
+-  const busy = !!S.active || !S.online;
+-  const blocked = p.filaments.some(f => { const sl = slots.find(x => x.slot === (pick[f.tool] || f.slot)); return sl && !sl.loaded; });
++  const busy = !S.idle || !S.online;
++  const blocked = p.filaments.some(f => { const sl = slots.find(x => x.slot === (pick[f.tool] || f.slot)); return !sl || !sl.loaded || sl.material.toUpperCase() !== f.type.toUpperCase() || sl.colour.toUpperCase() !== f.colour.toUpperCase(); });
+   const grams = p.filaments.reduce((a, f) => a + (f.grams || 0), 0);
+   d.querySelector('.db').innerHTML =
+     '<div class="send"><div><div class="plate">' + (p.has_thumb ? '<img id="pvimg" src="/thumb/pending?id=' + p.id + '">' : '<span id="pvimg" style="font-size:48px">🧩</span>') +
+@@ -572,14 +572,15 @@ function renderSend(){
+       '<div style="margin-top:10px;font-weight:600;word-break:break-all">' + esc(p.name) + '</div>' +
+       '<div class="muted" style="font-size:13px">' + [p.seconds ? '⏱ ' + dur(p.seconds) : '', grams ? '⚖️ ' + grams.toFixed(1) + ' g' : ''].filter(Boolean).join(' · ') + '</div>' +
+       '<div class="opt" style="margin-top:12px"><span>Level the bed first</span><label class="sw2"><input type="checkbox" ' + (levelPick ? 'checked' : '') + ' onchange="levelPick=this.checked"><span></span></label></div></div>' +
+-    '<div><div class="muted" style="margin-bottom:4px">Pick the print head for each colour. The 3D view shows which head prints each part.</div>' + fils +
++    '<div><div class="muted" style="margin-bottom:4px">Check the heads and materials. To change heads, assign the part in Prepare and slice again.</div>' + fils +
+       '<div class="hint">Want one <b>part</b> on a different head? In Bambu Studio\'s <b>Prepare</b> tab, right-click the part → <b>Change filament</b> (filament 1–4 = head 1–4), or select it and press <b>1–4</b>. Then slice and print again.</div>' +
+       (busy ? '<div class="note">' + (S.online ? '⏳ The printer is busy. This job will wait here — press Print when it\'s finished.' : '😴 The printer is offline.') + '</div>' : '') +
+     '</div></div>';
+   let f = d.querySelector('.df');
+   if (!f) { f = document.createElement('div'); f.className = 'df'; d.appendChild(f); }
+-  f.innerHTML = '<button class="btn danger" onclick="discardJob()">Cancel job</button><span style="flex:1"></span><button class="btn" onclick="closeModal()">Later</button>' +
+-    '<button class="btn primary big" id="gobtn" onclick="startJob()"' + (busy || blocked ? ' disabled' : '') + '>▶ Print</button>';
++  const checked = d.querySelector('#clear-bed')?.checked || false;
++  f.innerHTML = '<label><input type="checkbox" id="clear-bed"' + (checked ? ' checked' : '') + '> Build plate installed and clear</label><button class="btn danger" onclick="discardJob()">Cancel job</button><span style="flex:1"></span><button class="btn" onclick="closeModal()">Later</button>' +
++    '<button class="btn primary big" id="gobtn" onclick="startJob()"' + (busy || blocked || S.review_only ? ' disabled' : '') + '>' + (S.review_only ? 'Review only' : '▶ Print') + '</button>';
+   if (PV && PV.id === p.id) drawPreview(); else loadPreview(p.id);
+ }
+ 
+@@ -673,10 +674,11 @@ function sameMat(a, b){ a = (a || '').toUpperCase(); b = (b || '').toUpperCase()
+   return a === b || a.split('-')[0] === b.split('-')[0] || ((a + b).includes('SILK') && (a + b).includes('PLA')); }
+ async function startJob(){
+   const p = S.pending; if (!p) return;
++  if (!document.getElementById('clear-bed').checked) { toast('Check that the build plate is clear first.', true); return; }
+   const btn = $('gobtn'); btn.disabled = true; btn.textContent = 'Sending…'; sending = true;
+   const mapping = {}; p.filaments.forEach(f => mapping[f.tool] = pick[f.tool] || f.slot);
+   try {
+-    const r = await fetch('/job/start', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id: p.id, mapping, leveling: levelPick})});
++    const r = await fetch('/job/start', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-ZMod-Device': '1'}, body: JSON.stringify({id: p.id, mapping, leveling: levelPick, bedClear: true})});
+     const j = await r.json();
+     sending = false;
+     if (j.ok) { closeModal(); toast('🎉 ' + j.message); } else { toast(j.error, true); renderSend(); }
+@@ -685,7 +687,7 @@ async function startJob(){
+ }
+ async function discardJob(){
+   const p = S.pending; if (!p) return;
+-  await fetch('/job/discard', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id: p.id})});
++  await fetch('/job/discard', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-ZMod-Device': '1'}, body: JSON.stringify({id: p.id})});
+   closeModal(); toast('Print cancelled'); refresh();
+ }
+ 

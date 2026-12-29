@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <title>Device · Z-Mod Studio</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body data-model="{{ model }}">
+  <header class="top">
+    <svg class="motif" viewBox="0 0 64 48" aria-hidden="true" focusable="false">
+      <circle cx="20" cy="22" r="17"></circle>
+      <circle cx="20" cy="22" r="11" class="wound"></circle>
+      <circle cx="20" cy="22" r="4"></circle>
+      <path class="wound" d="M20 33 C34 37 40 8 52 14 L52 27"></path>
+      <path d="M46 27 H58 V33 L52 39 L46 33 Z"></path>
+      <path d="M40 45 H62"></path>
+    </svg>
+    <div class="brand">
+      <h1>Z-Mod Studio</h1>
+      <p>A local companion for Bambu Studio</p>
+    </div>
+    <button type="button" id="refresh" class="quiet">Refresh</button>
+  </header>
+
+  <noscript><p class="notice">Turn on JavaScript to use this page.</p></noscript>
+  <p id="banner" class="notice" role="status">Connecting to Z-Mod Studio.</p>
+  <p id="message" class="notice accent" role="status" hidden></p>
+
+  <section id="login" class="panel login" aria-labelledby="login-title" hidden>
+    <h2 id="login-title">Pair this browser</h2>
+    <p>Enter the local key for Z-Mod Studio. The page does not save it.</p>
+    <form id="login-form">
+      <label for="key">Local key</label>
+      <input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+      <button type="submit" id="pair">Pair</button>
+    </form>
+  </section>
+
+  <main id="dashboard" hidden>
+    <section class="panel" aria-labelledby="printer-title">
+      <div class="panel-head">
+        <h2 id="printer-title">Printer</h2>
+        <span id="state" class="chip">Unknown</span>
+      </div>
+      <p id="model" class="model"></p>
+      <p class="fine">{{ preset }}</p>
+      <p id="updated" class="fine"></p>
+      <div id="progress-row" hidden>
+        <progress id="progress" max="1" value="0" aria-label="Print progress"></progress>
+        <span id="progress-text" class="fine"></span>
+      </div>
+      <dl id="temps" class="temps"></dl>
+      <h3>Filament inputs</h3>
+      <ul id="inputs" class="inputs"></ul>
+    </section>
+
+    <section class="panel" aria-labelledby="job-title">
+      <div class="panel-head">
+        <h2 id="job-title">Job review</h2>
+        <span id="phase" class="chip" hidden></span>
+      </div>
+
+      <div id="empty">
+        <p>No job is waiting.</p>
+        <p class="fine">In Bambu Studio, choose Upload only and leave the folder empty.</p>
+      </div>
+
+      <div id="job" hidden>
+        <p id="job-name" class="job-name"></p>
+        <p id="job-meta" class="fine"></p>
+        <ol class="steps" aria-label="Job progress">
+          <li id="step-received">Received</li>
+          <li id="step-review">Review</li>
+          <li id="step-sent">On printer</li>
+        </ol>
+        <p id="phase-note"></p>
+
+        <h3>Filament in this slice</h3>
+        <ul id="tools" class="tools"></ul>
+
+        <div id="blocked" class="blocked" hidden>
+          <h3>Transfer is blocked</h3>
+          <ul id="issues"></ul>
+        </div>
+
+        <p id="preview" class="preview" hidden>Uploading is turned off. You can preview this job here. Nothing will be sent to the printer.</p>
+
+        <div id="approval" hidden>
+          <label class="check">
+            <input type="checkbox" id="reviewed" autocomplete="off">
+            <span id="reviewed-text"></span>
+          </label>
+          <button type="button" id="send" disabled>Send file to printer</button>
+          <p class="fine">This copies the file. You start the print at the printer.</p>
+        </div>
+
+        <button type="button" id="discard" class="quiet">Clear from inbox</button>
+        <p class="fine">Clearing removes the job from this page only. Files on the printer stay there.</p>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
